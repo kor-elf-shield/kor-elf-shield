@@ -1,5 +1,8 @@
 ## 0.15.0 (Soon)
 #### Русский
+* **Исправлена совместимость правил блокировки IP+порт в nftables**:
+  * Убрана зависимость от `meta l4proto` в правилах `ip/ip6 saddr . ... . dport`.
+  * Списки (sets) для IP+порт разделены по протоколам `TCP` и `UDP` (для IPv4 и IPv6), чтобы избежать нестабильного поведения на части систем после обновлений ядра/nftables.
 * Добавлена проверка подлинности и целостности сообщений при взаимодействии с daemon через Unix socket.
   * Каждая команда, отправляемая клиентом, теперь подписывается с использованием общего секрета.
   * Демон отклоняет сообщения с некорректной или отсутствующей подписью.
@@ -12,6 +15,9 @@
 * Обновлена версия Go до `1.27` (минимальная версия в `go.mod` — `go 1.27.0`).
 ***
 #### English
+* **Fixed compatibility of IP+port blocking rules in nftables**:
+  * Removed dependency on `meta l4proto` in `ip/ip6 saddr . ... . dport` rules.
+  * Split IP+port sets by `TCP` and `UDP` (for both IPv4 and IPv6) to avoid unstable behavior on some systems after kernel/nftables updates.
 * Added authentication and integrity verification for messages exchanged with the daemon over the Unix socket.
   * Each command sent by the client is now signed using a shared secret.
   * The daemon rejects messages with an invalid or missing signature.
