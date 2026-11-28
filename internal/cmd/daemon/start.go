@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"git.kor-elf.net/kor-elf-shield/kor-elf-shield/internal/crypto/checksum"
 	"git.kor-elf.net/kor-elf-shield/kor-elf-shield/internal/daemon"
 	"git.kor-elf.net/kor-elf-shield/kor-elf-shield/internal/daemon/blocklist"
 	"git.kor-elf.net/kor-elf-shield/kor-elf-shield/internal/daemon/db"
@@ -15,6 +16,7 @@ import (
 	"git.kor-elf.net/kor-elf-shield/kor-elf-shield/internal/daemon/notifications"
 	"git.kor-elf.net/kor-elf-shield/kor-elf-shield/internal/i18n"
 	"git.kor-elf.net/kor-elf-shield/kor-elf-shield/internal/log"
+	"git.kor-elf.net/kor-elf-shield/kor-elf-shield/internal/secret"
 	"git.kor-elf.net/kor-elf-shield/kor-elf-shield/internal/setting"
 	"github.com/urfave/cli/v3"
 )
@@ -41,6 +43,19 @@ func runDaemon(ctx context.Context, _ *cli.Command) error {
 	defer func() {
 		_ = logger.Sync()
 	}()
+
+	secret, err := setting.Config.ToSecret(logger)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		secret.Close()
+	}()
+
+	checkerFile, err := checksum.New(secret)
+	if err != nil {
+		return err
+	}
 
 	dockerService, dockerSupport, err := newDockerService(ctx, logger)
 	if err != nil {
@@ -69,7 +84,7 @@ func runDaemon(ctx context.Context, _ *cli.Command) error {
 	}()
 	config.Repositories = repositories
 
-	notificationsService, err := newNotificationsService(repositories.NotificationsQueue(), logger)
+	notificationsService, err := newNotificationsService(repositories.NotificationsQueue(), secret, logger)
 	if err != nil {
 		logger.Fatal(err.Error())
 
@@ -78,7 +93,7 @@ func runDaemon(ctx context.Context, _ *cli.Command) error {
 		return err
 	}
 
-	blocklistService := newBlocklistService(ctx, repositories.Blocklist(), logger)
+	blocklistService := newBlocklistService(ctx, repositories.Blocklist(), checkerFile, logger)
 
 	geoIPService := newGeoIPService(config.DataDir, logger)
 	defer func() {
@@ -87,7 +102,7 @@ func runDaemon(ctx context.Context, _ *cli.Command) error {
 
 	daemonInfo := newDaemonInfo(repositories.Metadata(), setting.Config.ListPathConfigFiles(), logger)
 
-	d, err := daemon.NewDaemon(daemonInfo, config, logger, notificationsService, dockerService, blocklistService, geoIPService)
+	d, err := daemon.NewDaemon(daemonInfo, config, logger, notificationsService, dockerService, blocklistService, geoIPService, secret, checkerFile)
 	if err != nil {
 		logger.Fatal(err.Error())
 
@@ -125,13 +140,18 @@ func newDaemonInfo(repo repository.MetadataRepository, listPathFiles map[string]
 	)
 }
 
-func newNotificationsService(queueRepository repository.NotificationsQueueRepository, logger log.Logger) (notifications.Notifications, error) {
+func newNotificationsService(queueRepository repository.NotificationsQueueRepository, secretProvider secret.Provider, logger log.Logger) (notifications.Notifications, error) {
 	config, err := setting.Config.OtherSettingsPath.ToNotificationsConfig()
 	if err != nil {
 		return nil, err
 	}
 
-	return notifications.New(config, queueRepository, logger), nil
+	queueCodec, err := notifications.NewEncryptedQueueCodec(secretProvider)
+	if err != nil {
+		return nil, err
+	}
+
+	return notifications.New(config, queueRepository, queueCodec, logger), nil
 }
 
 func newDockerService(ctx context.Context, logger log.Logger) (dockerService docker_monitor.Docker, dockerSupport bool, err error) {
@@ -153,7 +173,7 @@ func newDockerService(ctx context.Context, logger log.Logger) (dockerService doc
 	return dockerService, dockerSupport, nil
 }
 
-func newBlocklistService(ctx context.Context, blocklistRepository repository.BlocklistRepository, logger log.Logger) blocklist.Blocklist {
+func newBlocklistService(ctx context.Context, blocklistRepository repository.BlocklistRepository, checkerFile checksum.CheckerFile, logger log.Logger) blocklist.Blocklist {
 	config, isEnabled, err := setting.Config.OtherSettingsPath.ToBlocklistConfig(logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to create blocklist service: %s", err))
@@ -169,7 +189,7 @@ func newBlocklistService(ctx context.Context, blocklistRepository repository.Blo
 		PathDir:             strings.TrimRight(setting.Config.DataDir, "/") + "/blocklists",
 	}
 
-	blocklistService, err := blocklist.New(blocklistConfig, ctx, logger)
+	blocklistService, err := blocklist.New(blocklistConfig, ctx, checkerFile, logger)
 	if err != nil {
 		logger.Error(err.Error())
 		return blocklist.NewFalseBlocklist()
@@ -179,7 +199,7 @@ func newBlocklistService(ctx context.Context, blocklistRepository repository.Blo
 }
 
 func newGeoIPService(dataDir string, logger log.Logger) geoip.GeoIP {
-	config, geoIPSupport, err := setting.Config.OtherSettingsPath.ToConfig(dataDir, logger)
+	config, geoIPSupport, err := setting.Config.OtherSettingsPath.ToGeoIPConfig(dataDir, logger)
 	if err != nil {
 		logger.Error(fmt.Sprintf("Failed to create geoIP service: %s", err))
 		return geoip.NewFalseGeoIP()

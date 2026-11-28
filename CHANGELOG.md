@@ -1,3 +1,34 @@
+## 0.15.0 (28.11.2026)
+#### Русский
+* **Исправлена совместимость правил блокировки IP+порт в nftables**:
+  * Убрана зависимость от `meta l4proto` в правилах `ip/ip6 saddr . ... . dport`.
+  * Списки (sets) для IP+порт разделены по протоколам `TCP` и `UDP` (для IPv4 и IPv6), чтобы избежать нестабильного поведения на части систем после обновлений ядра/nftables.
+* Добавлена проверка подлинности и целостности сообщений при взаимодействии с daemon через Unix socket.
+  * Каждая команда, отправляемая клиентом, теперь подписывается с использованием общего секрета.
+  * Демон отклоняет сообщения с некорректной или отсутствующей подписью.
+* Улучшена безопасность очереди уведомлений: если уведомление не удалось отправить сразу, оно теперь сохраняется в очередь в зашифрованном виде.
+  * Шифрование применяется к содержимому уведомления перед записью в БД.
+  * Добавлена обратная совместимость: ранее сохранённые не зашифрованные записи очереди продолжают корректно обрабатываться.
+* Усилена проверка целостности файлов: расчёт checksum переведён на HMAC-SHA256 с использованием секретного ключа.
+* В файл `kor-elf-shield.toml` добавлен параметр `secret_file`. Он предназначен для хранения секретного ключа, используемого для шифрования и расшифровки данных, связанных с `kor-elf-shield`.
+* В файл `kor-elf-shield.toml` добавлен параметр `secret_cache`. Он определяет продолжительность (в секундах), в течение которой секретный ключ сохраняется в кэше.
+* Обновлена версия Go до `1.27` (минимальная версия в `go.mod` — `go 1.27.0`).
+***
+#### English
+* **Fixed compatibility of IP+port blocking rules in nftables**:
+  * Removed dependency on `meta l4proto` in `ip/ip6 saddr . ... . dport` rules.
+  * Split IP+port sets by `TCP` and `UDP` (for both IPv4 and IPv6) to avoid unstable behavior on some systems after kernel/nftables updates.
+* Added authentication and integrity verification for messages exchanged with the daemon over the Unix socket.
+  * Each command sent by the client is now signed using a shared secret.
+  * The daemon rejects messages with an invalid or missing signature.
+* Improved notification queue security: if a notification cannot be sent immediately, it is now stored in the queue in an encrypted form.
+  * Notification content is encrypted before being written to the database.
+  * Backward compatibility is preserved: previously stored unencrypted queue records are still processed correctly.
+* Improved file integrity verification: checksum calculation is now based on HMAC-SHA256 using a secret key.
+* A `secret_file` parameter has been added to `kor-elf-shield.toml`. It is required for storing the secret key used to encrypt and decrypt data associated with `kor-elf-shield`.
+* A `secret_cache` parameter has been added to `kor-elf-shield.toml`. This specifies the duration (in seconds) for which the secret is held in the cache.
+* Updated Go to `1.27` (minimum version in `go.mod` is `go 1.27.0`).
+***
 ## 0.14.0 (05.09.2026)
 #### Русский
 * Исправлена ошибка в правилах исходящего ICMP: при `icmp_timestamp_drop=true` теперь корректно блокируются `timestamp-reply` пакеты (вместо `timestamp-request`).
